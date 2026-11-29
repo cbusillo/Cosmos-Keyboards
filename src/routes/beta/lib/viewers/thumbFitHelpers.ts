@@ -173,6 +173,12 @@ export interface ArrangeOptions {
   tilt: number
   /** Turns the whole group of buttons around the ball, in degrees. */
   turn: number
+  /**
+   * Where each button goes around the ball, in degrees measured level: 0 points toward the pinky side, 90 away
+   * from the wrist (toward the fingers). Mirrored on the left half. Buttons keep their order around the ball.
+   * Leave out to keep each button's current direction.
+   */
+  directions?: number[]
 }
 
 /**
@@ -214,12 +220,12 @@ export function arrangeThumbKeys(proto: CosmosKeyboard, side: HandSide, fit: Thu
   const radius = fit.diameter / 2 + opts.gap + HALF_KEYCAP
   const height = fit.current.z + fit.diameter / 2 - opts.drop
 
-  // Directions around the ball, measured level.
+  // Directions around the ball, measured level. Chosen directions use fixed axes, mirrored on the left.
   const level = (p: Vector3) => new Vector3(p.x - fit.current.x, p.y - fit.current.y, 0)
-  const u = level(fit.keys[0]?.top ?? fit.rest.pad)
+  const u = opts.directions ? new Vector3(side == 'left' ? -1 : 1, 0, 0) : level(fit.keys[0]?.top ?? fit.rest.pad)
   if (u.lengthSq() < 1e-6) u.set(1, 0, 0)
   u.normalize()
-  const v = new Vector3().crossVectors(up, u)
+  const v = opts.directions ? new Vector3(0, 1, 0) : new Vector3().crossVectors(up, u)
   const angleOf = (p: Vector3) => {
     const d = level(p)
     return Math.atan2(d.dot(v), d.dot(u))
@@ -232,14 +238,21 @@ export function arrangeThumbKeys(proto: CosmosKeyboard, side: HandSide, fit: Thu
     const key = fit.keys.reduce((best, k) => (k.origin.distanceTo(origin) < best.origin.distanceTo(origin) ? k : best), fit.keys[0])
     return key ? [{ index, m, key, angle: angleOf(key.top) }] : []
   })
-  // Neighbors fan out from the ball, so their inner corners are closest: space them for that edge.
-  const innerRadius = radius - KEY_FOOTPRINT / 2
-  spreadAngles(keys, 2 * Math.asin(Math.min(1, (KEY_FOOTPRINT + KEY_CLEARANCE) / (2 * innerRadius))))
+  if (opts.directions) {
+    if (opts.directions.length != keys.length) throw new Error(`Need ${keys.length} button directions, got ${opts.directions.length}`)
+    // Keep the buttons' order around the ball: the k-th button by current angle takes the k-th chosen direction.
+    const wanted = [...opts.directions].sort((a, b) => a - b).map((d) => (d * Math.PI) / 180)
+    keys.sort((a, b) => a.angle - b.angle).forEach((k, i) => (k.angle = wanted[i]))
+  } else {
+    // Neighbors fan out from the ball, so their inner corners are closest: space them for that edge.
+    const innerRadius = radius - KEY_FOOTPRINT / 2
+    spreadAngles(keys, 2 * Math.asin(Math.min(1, (KEY_FOOTPRINT + KEY_CLEARANCE) / (2 * innerRadius))))
+  }
 
   const tilt = (opts.tilt * Math.PI) / 180
   return keys.map(({ index, m, key, angle: spread }) => {
     // The left hand is a mirror image, so the same turn goes the other way around its ball.
-    const angle = spread + ((side == 'left' ? -1 : 1) * opts.turn * Math.PI) / 180
+    const angle = spread + ((side == 'left' && !opts.directions ? -1 : 1) * opts.turn * Math.PI) / 180
     const out = u.clone().multiplyScalar(Math.cos(angle)).addScaledVector(v, Math.sin(angle))
     const targetTop = fit.current.clone().addScaledVector(out, radius).setZ(height)
 

@@ -61,3 +61,25 @@ test('the ball goes where the thumb rests, and the report says how much taller i
   expect(fit.target.distanceTo(ballCenterUnderThumb(fit.rest, fit.diameter))).toBeLessThan(1e-6)
   expect(fit.addsHeight).toBeCloseTo(fingersLowest - ballLowestAfterMove, 6)
 })
+
+test('chosen directions put each button there, mirrored on the left', () => {
+  const directions = [20, 80, 160, 220]
+  for (const side of ['right', 'left'] as const) {
+    const proto = showcaseWithBall()
+    if (side == 'left') {
+      proto.clusters = proto.clusters.filter((c) => !(c.side == 'left' && c.name == 'thumbs'))
+      const right = proto.clusters.find((c) => c.side == 'right' && c.name == 'thumbs')!
+      proto.clusters.push({ ...structuredClone(right), side: 'left' })
+    }
+    const conf = (fromCosmosConfig(proto) as any)[side]
+    const geo = thumbGeometry(conf, side, false)
+    if (!geo) continue
+    const fit = { ...tiltedFit(proto), current: geo.current, keys: geo.keys.map(({ top, origin }) => ({ top, origin, travel: 0, depth: 0, pressAngle: 0, stretch: 0, gapToBall: 0 })) }
+    for (const { index, matrix } of arrangeThumbKeys(proto, side, fit, { ...DEFAULT_ARRANGE, directions })) setPose(proto, index, 'key', matrix)
+    const after = thumbGeometry((fromCosmosConfig(proto) as any)[side], side, false)!
+    const got = after.keys
+      .map(({ top }) => (((Math.atan2(top.y - after.current.y, (top.x - after.current.x) * (side == 'left' ? -1 : 1)) * 180) / Math.PI + 360) % 360))
+      .sort((a, b) => a - b)
+    got.forEach((g, i) => expect(g).toBeCloseTo(directions[i], 0))
+  }
+})
