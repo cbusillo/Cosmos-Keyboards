@@ -40,6 +40,7 @@
     DEFAULT_ARRANGE,
     fitThumb,
     separateLeftThumbs,
+    setPose,
     shiftedClusterMatrix,
     trackballIndex,
     type ThumbFit,
@@ -243,21 +244,6 @@
       key.partType.variant = encodeVariant(type, oldVariant)
       return proto
     })
-  }
-  /** Set the pose of the n^th key (or its column or cluster) from a matrix in the config's frame. */
-  function setPose(proto: CosmosKeyboard, n: number, mode: 'key' | 'column' | 'cluster', obj: Matrix4) {
-    const oldPosition = transformationCenter(n, proto, mode, true)
-    obj.premultiply(oldPosition.evaluate({ flat: false }, new Trsf()).Matrix4().invert())
-    const { position, rotation } = toPosRotation(obj)
-
-    const { key, column, cluster } = nthKey(proto, n)
-    const update = (k: CosmosKey | CosmosCluster) => {
-      k.position = position
-      k.rotation = rotation
-    }
-    if (mode == 'key') update(key)
-    if (mode == 'column') update(column)
-    if (mode == 'cluster') update(cluster)
   }
 
   function onMove(obj: Matrix4, change: boolean) {
@@ -949,7 +935,7 @@
           <div>
             {side == 'left' ? 'Left' : 'Right'}:
             {#if tf}
-              ball is {tf.current.distanceTo(tf.target).toFixed(1)} mm from where your thumb rests
+              ball is {tf.current.distanceTo(tf.target).toFixed(1)} mm from where your thumb rests{#if tf.addsHeight > 0.5}; there its housing makes the case about {tf.addsHeight.toFixed(0)} mm taller{/if}
               <table class="text-xs mt-1 mb-2">
                 <tr class="opacity-70">
                   <th class="pr-2 text-left">Key</th>
@@ -990,9 +976,14 @@
             {arrangeOpts.gap} mm
           </label>
           <label class="flex items-center gap-2">
-            Button height below thumb pad
-            <input type="range" min="-10" max="20" step="0.5" bind:value={arrangeOpts.depth} />
-            {arrangeOpts.depth} mm
+            Button tops below ball top
+            <input type="range" min="-5" max="15" step="0.5" bind:value={arrangeOpts.drop} />
+            {arrangeOpts.drop} mm
+          </label>
+          <label class="flex items-center gap-2">
+            Lean toward ball
+            <input type="range" min="0" max="45" step="1" bind:value={arrangeOpts.tilt} />
+            {arrangeOpts.tilt}°
           </label>
           <label class="flex items-center gap-2">
             Turn buttons around the ball

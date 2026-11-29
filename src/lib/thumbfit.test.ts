@@ -12,7 +12,7 @@ function finger(base: Vector3, angle: number, degrees: [1 | 2, 1 | 2, 1 | 2]): J
   ]
 }
 
-function syntheticHand() {
+export function syntheticHand(matrix = new Matrix4()) {
   const joints: Joints = {
     thumb: finger(new Vector3(30, 0, 30), Math.PI / 4, [1, 2, 1]),
     indexFinger: finger(new Vector3(90, 0, 20), 0, [2, 1, 1]),
@@ -20,7 +20,7 @@ function syntheticHand() {
     ringFinger: finger(new Vector3(85, 0, -18), 0, [2, 1, 1]),
     pinky: finger(new Vector3(75, 0, -34), 0, [2, 1, 1]),
   } satisfies Record<Finger, Joint[]>
-  return new SolvedHand(joints, new Matrix4())
+  return new SolvedHand(joints, matrix)
 }
 
 test('swinging the thumb toward the index finger brings it closer', () => {
