@@ -116,7 +116,7 @@ function generateInfoJSON(config: FullGeometry, matrix: Matrix, options: QMKOpti
   })
 }
 
-function generateConfigH(config: FullGeometry, options: QMKOptions) {
+export function generateConfigH(config: FullGeometry, options: QMKOptions) {
   const driver = Object.values(config).flatMap(c => pointingDevices(c))[0]
   const display = Object.values(config).flatMap(c => displays(c))[0]
   return [
@@ -164,6 +164,13 @@ function generateConfigH(config: FullGeometry, options: QMKOptions) {
         '// #define POINTING_DEVICE_INVERT_X // Optional: Inverts trackball X',
       ]
       : []),
+    ...(driver && pointingDeviceDriver(driver) == 'pmw3389'
+      ? [
+        '#define PMW33XX_CS_PIN GP13',
+        '#define PMW33XX_CPI 800 // Trackball speed; raise for a faster pointer',
+      ]
+      : []),
+    ...(splitPointingDefines(config).length ? ['', ...splitPointingDefines(config)] : []),
     ...(driver?.type == 'trackpad-azoteq'
       ? [`#define AZOTEQ_IQS5XX_${driver.variant.size}`]
       : []),
@@ -192,7 +199,7 @@ function generateMCUConfH(options: QMKOptions) {
   ].join('\n') + '\n'
 }
 
-function generateRulesMK(config: FullGeometry) {
+export function generateRulesMK(config: FullGeometry) {
   const driver = Object.values(config).flatMap(c => pointingDevices(c))[0]
   const driverSide = objKeys(config).filter(c => pointingDevices(config[c]!).length)[0]
   const driverSuffix = { right: '_RIGHT', left: '', unibody: '', center: '' }[driverSide] || ''
@@ -206,6 +213,7 @@ function generateRulesMK(config: FullGeometry) {
     '',
     ...(driver
       ? [
+        ...(SELF_ENABLED_DRIVERS.includes(pointingDeviceDriver(driver)!) ? ['POINTING_DEVICE_ENABLE = yes'] : []),
         'POINTING_DEVICE_DRIVER = ' + pointingDeviceDriver(driver),
       ]
       : []),
@@ -555,29 +563,33 @@ function generateGitHubWorkflow(config: FullGeometry) {
   })
 }
 
+/** The generated keyboard folder (without the bundled VIK library), as file path to contents. */
+export function qmkKeyboardFiles(config: FullGeometry, matrix: Matrix, options: QMKOptions): Record<string, string> {
+  return {
+    'config.h': generateConfigH(config, options),
+    'rules.mk': generateRulesMK(config),
+    'keyboard.json': generateInfoJSON(config, matrix, options),
+    'keymaps/default/keymap.c': generateKeymap(config, matrix, options),
+    'keymaps/via/keymap.c': generateKeymap(config, matrix, options),
+    'keymaps/via/rules.mk': 'VIA_ENABLE = yes\n',
+    ...(needsSPI(config) ? { 'mcuconf.h': generateMCUConfH(options) } : {}),
+  }
+}
+
 export function downloadQMKCode(config: FullGeometry, matrix: Matrix, options: QMKOptions) {
   if (!options.folderName || options.folderName == '.') {
     alert('Invalid folder name')
     return
   }
+  const files = Object.fromEntries(Object.entries(qmkKeyboardFiles(config, matrix, options)).map(([k, v]) => [k, strToU8(v)]))
   ;(async () =>
     zipPromise({
       [options.folderName]: {
         '.github/workflows/build.yml': strToU8(generateGitHubWorkflow(config)),
         'qmk.json': strToU8(generateQMKJSON(options)),
         [`keyboards/${options.folderName}`]: {
-          'config.h': strToU8(generateConfigH(config, options)),
-          'rules.mk': strToU8(generateRulesMK(config)),
-          'keyboard.json': strToU8(generateInfoJSON(config, matrix, options)),
-          'keymaps/default/keymap.c': strToU8(generateKeymap(config, matrix, options)),
-          'keymaps/via/keymap.c': strToU8(generateKeymap(config, matrix, options)),
-          'keymaps/via/rules.mk': strToU8('VIA_ENABLE = yes\n'),
+          ...files,
           'vik': await unzipURL(qmkVik),
-          ...(needsSPI(config)
-            ? {
-              'mcuconf.h': strToU8(generateMCUConfH(options)),
-            }
-            : {}),
         },
       },
     }))().then((data) => {
@@ -605,7 +617,7 @@ function displayProtocol(k: CuttleKey) {
 
 function pointingDeviceDriver(key: CuttleKey) {
   if (!key) return undefined
-  if (key.type == 'trackball') {
+  if (key.type == 'trackball' || (key.type == 'trackball-splitball' && (key.variant as any)?.sensor == 'QMK')) {
     return 'pmw3389'
   } else if (key.type == 'trackpad-cirque') {
     return 'cirque_pinnacle_spi'
@@ -614,6 +626,26 @@ function pointingDeviceDriver(key: CuttleKey) {
   } else if (key.type == 'trackpad-procyon') {
     return 'digitizer'
   }
+}
+
+/** Drivers this generator switches on itself; Cirque and Procyon go through the VIK library's flags. */
+const SELF_ENABLED_DRIVERS = ['pmw3389', 'azoteq_iqs5xx']
+
+/** Which halves have a pointing device the generator switches on itself. */
+function selfEnabledPointingSides(config: FullGeometry) {
+  return objKeys(config).filter(side => pointingDevices(config[side]!).some(k => SELF_ENABLED_DRIVERS.includes(pointingDeviceDriver(k)!)))
+}
+
+/** QMK split-pointing settings: which half reads a sensor, or both combined. */
+function splitPointingDefines(config: FullGeometry) {
+  const sides = selfEnabledPointingSides(config)
+  if (config.unibody || !sides.length) return []
+  const left = sides.includes('left')
+  const right = sides.includes('right')
+  return [
+    '#define SPLIT_POINTING_ENABLE',
+    left && right ? '#define POINTING_DEVICE_COMBINED' : left ? '#define POINTING_DEVICE_LEFT' : '#define POINTING_DEVICE_RIGHT',
+  ]
 }
 
 function needsSPI(config: FullGeometry) {
