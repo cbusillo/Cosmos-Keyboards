@@ -205,6 +205,9 @@ async function main() {
     [{ ...v, guides: 'Inner & Bottom Guides' }, m.clone()],
     [{ ...v, guides: 'Inner Guides' }, m.clone().intersect(makeBaseBox(100, 100, 100).translateZ(-6.1)) as Solid],
     [{ ...v, guides: 'Bottom Guides' }, m.clone().cut(makeBaseBox(14, 14, 100).translateZ(-50)) as Solid],
+    // A plain switch opening: the hotswap socket's holes and the pegs under the case both removed. Prints cleanly;
+    // the Pumpkin is held by the switch pins alone.
+    [{ ...v, guides: 'No Guides' }, (m.clone().intersect(makeBaseBox(100, 100, 100).translateZ(-6.1)) as Solid).cut(makeBaseBox(14, 14, 100).translateZ(-50)) as Solid],
   ]
 
   pool.add('Cherry MX Switch', () => genPart('switch-cherry-mx'))

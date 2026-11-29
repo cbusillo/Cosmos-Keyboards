@@ -90,7 +90,7 @@ export const PART_INFO: Record<CuttleKey['type'], PartInfo> = {
     extraBomItems: () => ({ 'pcb': { item: 'Pumpkin Flex PCB', icon: 'pcb', count: 1 / 42 } }),
     variants: {
       led: ['North LED', 'South LED'],
-      guides: ['Inner & Bottom Guides', 'Inner Guides', 'Bottom Guides'],
+      guides: ['Inner & Bottom Guides', 'Inner Guides', 'Bottom Guides', 'No Guides'],
     },
     encodeVariant: makeEncodeVariant('mx-pumpkin', { led: 2, guides: 2 }),
     decodeVariant: makeDecodeVariant('mx-pumpkin', { led: 2, guides: 2 }),
